@@ -1,35 +1,69 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using TMPro;
 
 public class LevelPortal : MonoBehaviour
 {
+    [Header("Авто-настройка по номеру уровня")]
+    [Tooltip("Автоматически задавать nextSceneName и coinsRequired (+10 за каждый уровень: 20, 30, 40... 110)")]
+    public bool autoConfigureByLevel = true;
+
     [Header("Переход")]
     public string nextSceneName = "Level2";
     public int coinsRequired = 20;
+    public float enterDistance = 1.4f;
 
     [Header("Визуал")]
     public GameObject lockedVisual;    // красный «закрыто»
     public GameObject unlockedVisual;  // зелёный «открыто»
-    public GameObject lockedHint;      // подсказка «Собери 20 монет»
+    public GameObject lockedHint;      // подсказка над порталом
 
     [Header("Звук (опционально)")]
     public AudioClip unlockSound;
     public AudioClip enterSound;
 
+    private TMP_Text hintLabel;
+    private int currentLevel = 1;
     private bool unlocked = false;
     private bool transitioning = false;
 
     void Start()
     {
+        ConfigureForCurrentScene();
+
+        if (lockedHint != null)
+        {
+            hintLabel = lockedHint.GetComponentInChildren<TMP_Text>(true);
+        }
+
         GameState.CoinsRequired = coinsRequired;
         if (ScoreManager.Instance != null) ScoreManager.Instance.RefreshUI();
+
+        ApplyVisuals();
         RefreshState();
+    }
+
+    public void ConfigureForCurrentScene()
+    {
+        string activeSceneName = SceneManager.GetActiveScene().name;
+        GameState.SyncWithScene(activeSceneName);
+        currentLevel = GameState.CurrentLevel;
+
+        if (autoConfigureByLevel)
+        {
+            coinsRequired = GameState.GetCoinsRequiredForLevel(currentLevel);
+            nextSceneName = GameState.GetNextSceneName(currentLevel);
+        }
     }
 
     void Update()
     {
         // Перепроверяем состояние
         RefreshState();
+
+        // Не переходить, пока открыто главное меню
+        if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
+            return;
 
         // Дополнительная надёжная проверка дистанции для CharacterController
         if (unlocked && !transitioning)
@@ -39,7 +73,7 @@ public class LevelPortal : MonoBehaviour
             {
                 Vector3 p = transform.position;
                 p.y = cat.transform.position.y;
-                if (Vector3.Distance(cat.transform.position, p) < 1.3f)
+                if (Vector3.Distance(cat.transform.position, p) < enterDistance)
                 {
                     EnterPortal();
                 }
@@ -49,7 +83,7 @@ public class LevelPortal : MonoBehaviour
 
     public void RefreshState()
     {
-        bool shouldBeUnlocked = GameState.Coins >= coinsRequired;
+        bool shouldBeUnlocked = GameState.LevelCoins >= coinsRequired;
 
         if (shouldBeUnlocked != unlocked)
         {
@@ -59,13 +93,36 @@ public class LevelPortal : MonoBehaviour
             if (unlocked && unlockSound != null)
                 AudioSource.PlayClipAtPoint(unlockSound, transform.position);
         }
+
+        UpdateHintText();
     }
 
     void ApplyVisuals()
     {
         if (lockedVisual != null) lockedVisual.SetActive(!unlocked);
         if (unlockedVisual != null) unlockedVisual.SetActive(unlocked);
-        if (lockedHint != null) lockedHint.SetActive(!unlocked);
+        if (lockedHint != null) lockedHint.SetActive(true);
+        UpdateHintText();
+    }
+
+    void UpdateHintText()
+    {
+        if (hintLabel == null) return;
+
+        bool isFinalLevel = currentLevel >= GameState.TotalLevels;
+        string destinationLabel = isFinalLevel ? "ФИНАЛ" : $"Уровень {currentLevel + 1}";
+
+        if (unlocked)
+        {
+            hintLabel.text = $"ПОРТАЛ ОТКРЫТ!\n→ {destinationLabel}";
+            hintLabel.color = new Color(0.35f, 1f, 0.45f);
+        }
+        else
+        {
+            int collected = Mathf.Min(GameState.LevelCoins, coinsRequired);
+            hintLabel.text = $"ПОРТАЛ → {destinationLabel}\nНужно монет: {collected} / {coinsRequired}";
+            hintLabel.color = new Color(1f, 0.85f, 0.4f);
+        }
     }
 
     void OnTriggerEnter(Collider other)
@@ -73,6 +130,7 @@ public class LevelPortal : MonoBehaviour
         if (transitioning) return;
         if (!unlocked) return;
         if (!other.CompareTag("Player")) return;
+        if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen) return;
 
         EnterPortal();
     }
@@ -80,12 +138,30 @@ public class LevelPortal : MonoBehaviour
     void EnterPortal()
     {
         if (transitioning) return;
+
+        if (string.IsNullOrEmpty(nextSceneName) || !Application.CanStreamedLevelBeLoaded(nextSceneName))
+        {
+            Debug.LogError($"CatWalk: Сцена '{nextSceneName}' не найдена в Build Settings! Добавьте сцены Level1..Level10 в Build Settings.");
+            return;
+        }
+
         transitioning = true;
 
         if (enterSound != null)
             AudioSource.PlayClipAtPoint(enterSound, transform.position);
 
-        Debug.Log("CatWalk: Переход через портал на сцену '" + nextSceneName + "' с " + GameState.Coins + " монетками!");
+        Debug.Log($"CatWalk: Переход через портал с уровня {currentLevel} на '{nextSceneName}' (собрано на уровне: {GameState.LevelCoins}/{coinsRequired}, всего: {GameState.Coins})!");
+
+        if (currentLevel >= GameState.TotalLevels)
+        {
+            // Все 10 уровней пройдены — возврат на старт
+            GameState.ResetIfNeeded();
+        }
+        else
+        {
+            GameState.PrepareForNextLevel(nextSceneName);
+        }
+
         SceneManager.LoadScene(nextSceneName);
     }
 }

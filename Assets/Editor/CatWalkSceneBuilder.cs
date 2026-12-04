@@ -99,6 +99,61 @@ public static class CatWalkSceneBuilder
         EditorUtility.DisplayDialog("CatWalk", "Виртуальный джойстик добавлен на сцену и привязан к котику!", "OK");
     }
 
+    [MenuItem("CatWalk/🚪 Добавить портал на текущую сцену")]
+    public static void ManualAddPortalToScene()
+    {
+        EnsureDirectories();
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+
+        Material portalRedMat = GetOrCreatePortalMaterial("Portal_Red_Mat", new Color(0.95f, 0.15f, 0.15f, 0.9f), new Color(1f, 0.15f, 0.15f) * 1.5f, shader);
+        Material portalGreenMat = GetOrCreatePortalMaterial("Portal_Green_Mat", new Color(0.15f, 0.95f, 0.35f, 0.9f), new Color(0.2f, 1f, 0.4f) * 2f, shader);
+        Material portalFrameMat = GetOrCreateMaterial("Portal_Frame_Mat", new Color(0.4f, 0.3f, 0.15f, 1f), shader);
+        if (portalFrameMat.HasProperty("_Metallic")) portalFrameMat.SetFloat("_Metallic", 0.85f);
+        if (portalFrameMat.HasProperty("_Smoothness")) portalFrameMat.SetFloat("_Smoothness", 0.6f);
+
+        DestroyIfExists("Portal");
+        Physics.SyncTransforms();
+
+        int level = GameState.GetLevelFromSceneName(SceneManager.GetActiveScene().name);
+        int coinsReq = GameState.GetCoinsRequiredForLevel(level);
+        string nextScene = GameState.GetNextSceneName(level);
+
+        Vector3 portalPos = new Vector3(0f, 0f, 15f);
+        if (Physics.Raycast(new Vector3(portalPos.x, 50f, portalPos.z), Vector3.down, out RaycastHit hit, 120f))
+        {
+            portalPos.y = hit.point.y;
+        }
+
+        CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, portalPos, nextScene, coinsReq, level);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        EditorUtility.DisplayDialog(
+            "CatWalk",
+            $"Портал добавлен!\nУровень {level} → {nextScene}\nНужно собрать монет: {coinsReq}",
+            "OK");
+    }
+
+    [MenuItem("CatWalk/🏗️ Заполнить все 10 уровней шаблонами с порталами")]
+    public static void ManualBuildAll10LevelsWithPortals()
+    {
+        if (!EditorUtility.DisplayDialog(
+            "CatWalk",
+            "Заполнить сцены Level1..Level10 базовыми шаблонами (земля, котик, монетки, джойстик и портал +10 монет на каждый уровень)?\nТекущее содержимое Level1..Level10 будет перезаписано.",
+            "Да, собрать",
+            "Отмена"))
+        {
+            return;
+        }
+
+        BuildAllPlayableLevels(10);
+        EditorUtility.DisplayDialog(
+            "CatWalk",
+            "Все 10 уровней (Level1..Level10) собраны с порталами!\nLevel 1: 20 монет → Level 2: 30 → ... → Level 10: 110 монет.",
+            "OK");
+    }
+
     [MenuItem("CatWalk/🚪 Собрать только Level 2")]
     public static void ManualBuildLevel2Only()
     {
@@ -275,7 +330,7 @@ public static class CatWalkSceneBuilder
         {
             portalPos.y = portalHit.point.y;
         }
-        GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, portalPos, "Level2", 20);
+        GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, portalPos, GameState.GetNextSceneName(1), GameState.GetCoinsRequiredForLevel(1), 1);
 
         // 9. UI Canvas with Score
         GameObject canvasObj = new GameObject("UI_Canvas");
@@ -977,7 +1032,18 @@ public static class CatWalkSceneBuilder
         return prefab;
     }
 
-    static GameObject CreatePortalObject(Material redMat, Material greenMat, Material frameMat, Vector3 position, string nextScene, int coinsReq)
+    static Material GetOrCreatePortalMaterial(string name, Color color, Color emission, Shader shader)
+    {
+        Material mat = GetOrCreateMaterial(name, color, shader);
+        if (mat.HasProperty("_EmissionColor"))
+        {
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", emission);
+        }
+        return mat;
+    }
+
+    static GameObject CreatePortalObject(Material redMat, Material greenMat, Material frameMat, Vector3 position, string nextScene, int coinsReq, int currentLevel = 1)
     {
         GameObject portal = new GameObject("Portal");
         portal.transform.position = position;
@@ -1032,7 +1098,8 @@ public static class CatWalkSceneBuilder
         hintObj.transform.SetParent(portal.transform, false);
         hintObj.transform.localPosition = new Vector3(0f, 3.65f, 0f);
         TextMeshPro hintTmp = hintObj.AddComponent<TextMeshPro>();
-        hintTmp.text = "ПОРТАЛ\nНужно 20 монет";
+        string destLabel = currentLevel >= GameState.TotalLevels ? "ФИНАЛ" : $"Уровень {currentLevel + 1}";
+        hintTmp.text = $"ПОРТАЛ → {destLabel}\nНужно монет: 0 / {coinsReq}";
         hintTmp.fontSize = 4;
         hintTmp.alignment = TextAlignmentOptions.Center;
         hintTmp.color = new Color(1f, 0.85f, 0.4f);
@@ -1048,6 +1115,7 @@ public static class CatWalkSceneBuilder
         rb.useGravity = false;
 
         LevelPortal lp = portal.AddComponent<LevelPortal>();
+        lp.autoConfigureByLevel = true;
         lp.nextSceneName = nextScene;
         lp.coinsRequired = coinsReq;
         lp.lockedVisual = lockedVis;
@@ -1055,6 +1123,45 @@ public static class CatWalkSceneBuilder
         lp.lockedHint = hintObj;
 
         return portal;
+    }
+
+    public static void BuildAllPlayableLevels(int totalLevels = 10)
+    {
+        EnsureDirectories();
+        EnsureNewInputSystem();
+        AddTag("Ground");
+        AddTag("Player");
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+
+        Material groundMat = GetOrCreateMaterial("Ground_Mat", new Color(0.35f, 0.68f, 0.35f), shader);
+        Material catOrangeMat = GetOrCreateMaterial("Cat_Orange_Mat", new Color(0.95f, 0.55f, 0.2f), shader);
+        Material catWhiteMat = GetOrCreateMaterial("Cat_White_Mat", new Color(0.95f, 0.95f, 0.95f), shader);
+        Material catPinkMat = GetOrCreateMaterial("Cat_Pink_Mat", new Color(0.96f, 0.65f, 0.7f), shader);
+        Material catBlackMat = GetOrCreateMaterial("Cat_Black_Mat", new Color(0.1f, 0.1f, 0.1f), shader);
+        Material markerMat = GetOrCreateMaterial("TapMarker_Mat", new Color(1f, 0.25f, 0.25f, 0.75f), shader);
+        Material coinMat = GetOrCreateMaterial("Coin_Gold_Mat", new Color(1f, 0.85f, 0.15f), shader);
+        if (coinMat.HasProperty("_Metallic")) coinMat.SetFloat("_Metallic", 0.9f);
+        if (coinMat.HasProperty("_Smoothness")) coinMat.SetFloat("_Smoothness", 0.85f);
+
+        Material portalRedMat = GetOrCreatePortalMaterial("Portal_Red_Mat", new Color(0.95f, 0.15f, 0.15f, 0.9f), new Color(1f, 0.15f, 0.15f) * 1.5f, shader);
+        Material portalGreenMat = GetOrCreatePortalMaterial("Portal_Green_Mat", new Color(0.15f, 0.95f, 0.35f, 0.9f), new Color(0.2f, 1f, 0.4f) * 2f, shader);
+        Material portalFrameMat = GetOrCreateMaterial("Portal_Frame_Mat", new Color(0.4f, 0.3f, 0.15f, 1f), shader);
+        if (portalFrameMat.HasProperty("_Metallic")) portalFrameMat.SetFloat("_Metallic", 0.85f);
+        if (portalFrameMat.HasProperty("_Smoothness")) portalFrameMat.SetFloat("_Smoothness", 0.6f);
+
+        GameObject markerPrefab = CreateOrUpdateTapMarkerPrefab(markerMat);
+        GameObject coinPrefab = CreateOrUpdateCoinPrefab(coinMat);
+
+        for (int i = 1; i <= totalLevels; i++)
+        {
+            BuildLevelSceneInternal(i, groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab, portalRedMat, portalGreenMat, portalFrameMat);
+        }
+
+        UpdateBuildSettings();
+        AssetDatabase.SaveAssets();
     }
 
     public static void BuildLevel2Standalone(bool interactive)
@@ -1079,35 +1186,52 @@ public static class CatWalkSceneBuilder
         if (coinMat.HasProperty("_Metallic")) coinMat.SetFloat("_Metallic", 0.9f);
         if (coinMat.HasProperty("_Smoothness")) coinMat.SetFloat("_Smoothness", 0.85f);
 
+        Material portalRedMat = GetOrCreatePortalMaterial("Portal_Red_Mat", new Color(0.95f, 0.15f, 0.15f, 0.9f), new Color(1f, 0.15f, 0.15f) * 1.5f, shader);
+        Material portalGreenMat = GetOrCreatePortalMaterial("Portal_Green_Mat", new Color(0.15f, 0.95f, 0.35f, 0.9f), new Color(0.2f, 1f, 0.4f) * 2f, shader);
+        Material portalFrameMat = GetOrCreateMaterial("Portal_Frame_Mat", new Color(0.4f, 0.3f, 0.15f, 1f), shader);
+        if (portalFrameMat.HasProperty("_Metallic")) portalFrameMat.SetFloat("_Metallic", 0.85f);
+        if (portalFrameMat.HasProperty("_Smoothness")) portalFrameMat.SetFloat("_Smoothness", 0.6f);
+
         GameObject markerPrefab = CreateOrUpdateTapMarkerPrefab(markerMat);
         GameObject coinPrefab = CreateOrUpdateCoinPrefab(coinMat);
 
-        BuildLevel2SceneInternal(groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab);
+        BuildLevelSceneInternal(2, groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab, portalRedMat, portalGreenMat, portalFrameMat);
         UpdateBuildSettings();
 
         if (interactive)
         {
-            EditorUtility.DisplayDialog("CatWalk", "Сцена Level 2 успешно создана и добавлена в Build Settings!\nФайл: Assets/Scenes/Level2.unity", "OK");
+            EditorUtility.DisplayDialog("CatWalk", "Сцена Level 2 успешно создана с порталом в Level 3 (30 монет) и добавлена в Build Settings!\nФайл: Assets/Scenes/Level2.unity", "OK");
         }
     }
 
-    public static void BuildLevel2SceneInternal(Material groundMat, Material catOrangeMat, Material catWhiteMat, Material catPinkMat, Material catBlackMat, GameObject markerPrefab, GameObject coinPrefab)
+    public static void BuildLevelSceneInternal(
+        int levelNumber,
+        Material groundMat,
+        Material catOrangeMat,
+        Material catWhiteMat,
+        Material catPinkMat,
+        Material catBlackMat,
+        GameObject markerPrefab,
+        GameObject coinPrefab,
+        Material portalRedMat,
+        Material portalGreenMat,
+        Material portalFrameMat)
     {
-        string level2Path = "Assets/Scenes/Level2.unity";
-        Scene level2Scene;
+        string levelPath = $"Assets/Scenes/Level{levelNumber}.unity";
+        Scene levelScene;
 
-        bool sceneExisted = File.Exists(level2Path);
+        bool sceneExisted = File.Exists(levelPath);
         if (sceneExisted)
         {
-            level2Scene = EditorSceneManager.OpenScene(level2Path, OpenSceneMode.Additive);
-            foreach (var root in level2Scene.GetRootGameObjects())
+            levelScene = EditorSceneManager.OpenScene(levelPath, OpenSceneMode.Additive);
+            foreach (var root in levelScene.GetRootGameObjects())
             {
                 Object.DestroyImmediate(root);
             }
         }
         else
         {
-            level2Scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            levelScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         }
 
         // 1. Площадка (Plane) scale 5,1,5 с тегом Ground
@@ -1117,7 +1241,7 @@ public static class CatWalkSceneBuilder
         ground.transform.localScale = new Vector3(5f, 1f, 5f);
         ground.tag = "Ground";
         ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
-        SceneManager.MoveGameObjectToScene(ground, level2Scene);
+        SceneManager.MoveGameObjectToScene(ground, levelScene);
 
         // 2. Направленный свет
         GameObject dirLightObj = new GameObject("Directional Light");
@@ -1126,19 +1250,19 @@ public static class CatWalkSceneBuilder
         dirLight.transform.rotation = Quaternion.Euler(50f, -30f, 0);
         dirLight.color = new Color(1f, 0.96f, 0.88f);
         dirLight.intensity = 1.2f;
-        SceneManager.MoveGameObjectToScene(dirLightObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(dirLightObj, levelScene);
 
         // 3. Точка спавна кошки
         GameObject spawnPointObj = new GameObject("SpawnPoint");
         spawnPointObj.transform.position = Vector3.zero;
         spawnPointObj.AddComponent<CatSpawnPoint>();
-        SceneManager.MoveGameObjectToScene(spawnPointObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(spawnPointObj, levelScene);
 
         // 4. Кошка
         GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
         CatWander wander = cat.GetComponent<CatWander>();
         CatDirectControl directControl = cat.GetComponent<CatDirectControl>();
-        SceneManager.MoveGameObjectToScene(cat, level2Scene);
+        SceneManager.MoveGameObjectToScene(cat, levelScene);
 
         // 5. Камера с CameraFollow и ScreenAwake
         GameObject camObj = new GameObject("Main Camera");
@@ -1152,7 +1276,7 @@ public static class CatWalkSceneBuilder
         follow.offset = new Vector3(0, 6f, -8f);
         follow.smooth = 4f;
         camObj.AddComponent<ScreenAwake>();
-        SceneManager.MoveGameObjectToScene(camObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(camObj, levelScene);
 
         // 6. Менеджеры управления
         GameObject managers = new GameObject("Managers");
@@ -1162,17 +1286,23 @@ public static class CatWalkSceneBuilder
         tap.groundMask = ~0;
         tap.tapMarkerPrefab = markerPrefab;
         managers.AddComponent<ScreenAwake>();
-        SceneManager.MoveGameObjectToScene(managers, level2Scene);
+        SceneManager.MoveGameObjectToScene(managers, levelScene);
 
         // 7. Coin Spawner
+        int coinsRequired = GameState.GetCoinsRequiredForLevel(levelNumber);
         GameObject spawnerObj = new GameObject("CoinSpawner");
         CoinSpawner spawner = spawnerObj.AddComponent<CoinSpawner>();
         spawner.coinPrefab = coinPrefab;
         spawner.cat = cat.transform;
-        spawner.maxCoins = 15;
+        spawner.maxCoins = Mathf.Clamp(10 + levelNumber * 2, 12, 25);
         spawner.spawnRadius = 15f;
         spawner.minDistanceFromCat = 3f;
-        SceneManager.MoveGameObjectToScene(spawnerObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(spawnerObj, levelScene);
+
+        // 7.5 Портал перехода на следующий уровень (+10 монет за каждый уровень)
+        string nextScene = GameState.GetNextSceneName(levelNumber);
+        GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, new Vector3(0f, 0f, 15f), nextScene, coinsRequired, levelNumber);
+        SceneManager.MoveGameObjectToScene(portalObj, levelScene);
 
         // 8. UI Canvas
         GameObject canvasObj = new GameObject("UI_Canvas");
@@ -1186,12 +1316,12 @@ public static class CatWalkSceneBuilder
         GameObject esObj = new GameObject("EventSystem");
         esObj.AddComponent<UnityEngine.EventSystems.EventSystem>();
         esObj.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
-        SceneManager.MoveGameObjectToScene(esObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(esObj, levelScene);
 
         GameObject scoreTextObj = new GameObject("ScoreText");
         scoreTextObj.transform.SetParent(canvasObj.transform, false);
         TextMeshProUGUI tmp = scoreTextObj.AddComponent<TextMeshProUGUI>();
-        tmp.text = "Монетки: " + GameState.Coins;
+        tmp.text = "Монетки: 0";
         tmp.fontSize = 42;
         tmp.color = new Color(1f, 0.95f, 0.2f);
         tmp.fontStyle = FontStyles.Bold;
@@ -1206,7 +1336,7 @@ public static class CatWalkSceneBuilder
         GameObject progressTextObj = new GameObject("ProgressText");
         progressTextObj.transform.SetParent(canvasObj.transform, false);
         TextMeshProUGUI progTmp = progressTextObj.AddComponent<TextMeshProUGUI>();
-        progTmp.text = "Локация 2";
+        progTmp.text = $"Уровень {levelNumber}: 0 / {coinsRequired}";
         progTmp.fontSize = 28;
         progTmp.color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
         progTmp.fontStyle = FontStyles.Normal;
@@ -1216,23 +1346,22 @@ public static class CatWalkSceneBuilder
         progRt.anchorMax = new Vector2(1f, 1f);
         progRt.pivot = new Vector2(1f, 1f);
         progRt.anchoredPosition = new Vector2(-40f, -100f);
-        progRt.sizeDelta = new Vector2(450f, 50f);
+        progRt.sizeDelta = new Vector2(520f, 50f);
 
-        // Виртуальный джойстик на Level 2
+        // Виртуальный джойстик
         CreateJoystickUI(canvasObj.transform, directControl, startActive: true);
 
         GameObject scoreMgrObj = new GameObject("ScoreManager");
         ScoreManager sm = scoreMgrObj.AddComponent<ScoreManager>();
         sm.scoreText = tmp;
-        // Оставляем progressText пустым на Level 2, чтобы текст «Локация 2» не перезаписывался счётчиком «20 / 20»
-        sm.progressText = null;
-        SceneManager.MoveGameObjectToScene(canvasObj, level2Scene);
-        SceneManager.MoveGameObjectToScene(scoreMgrObj, level2Scene);
+        sm.progressText = progTmp;
+        SceneManager.MoveGameObjectToScene(canvasObj, levelScene);
+        SceneManager.MoveGameObjectToScene(scoreMgrObj, levelScene);
 
-        // Сохраняем сцену Level 2 и выгружаем её
-        EditorSceneManager.SaveScene(level2Scene, level2Path);
-        EditorSceneManager.CloseScene(level2Scene, true);
-        Debug.Log("CatWalk: Сцена Level 2 успешно сохранена по пути " + level2Path);
+        // Сохраняем сцену уровня и выгружаем её
+        EditorSceneManager.SaveScene(levelScene, levelPath);
+        EditorSceneManager.CloseScene(levelScene, true);
+        Debug.Log($"CatWalk: Сцена Level {levelNumber} сохранена ({levelPath}), портал → {nextScene} за {coinsRequired} монет.");
     }
 
     static GameObject CreateJoystickUI(Transform parentCanvas, CatDirectControl directControl, bool startActive)
