@@ -17,6 +17,7 @@ public class MainMenuController : MonoBehaviour
 
     [Header("HUD")]
     public GameObject scoreText;
+    public GameObject progressText;
 
     [Header("3D Шестеренки (задник)")]
     public GameObject gearsBackground;
@@ -73,10 +74,10 @@ public class MainMenuController : MonoBehaviour
         Debug.Log("CatWalk: Запуск игры / Новая игра");
 
         // Сброс очков
+        GameState.ResetIfNeeded();
         if (ScoreManager.Instance != null)
         {
-            ScoreManager.Instance.score = 0;
-            ScoreManager.Instance.UpdateUI();
+            ScoreManager.Instance.RefreshUI();
         }
 
         CloseMenu();
@@ -136,6 +137,10 @@ public class MainMenuController : MonoBehaviour
         {
             scoreText.SetActive(!visible);
         }
+        if (progressText != null)
+        {
+            progressText.SetActive(!visible);
+        }
         if (!visible) gameObject.SetActive(false);
     }
 
@@ -150,6 +155,7 @@ public class MainMenuController : MonoBehaviour
             if (gearsBackground != null) gearsBackground.SetActive(true);
             if (pauseButton != null) pauseButton.gameObject.SetActive(false);
             if (scoreText != null) scoreText.SetActive(false);
+            if (progressText != null) progressText.SetActive(false);
         }
 
         float startAlpha = canvasGroup.alpha;
@@ -171,6 +177,7 @@ public class MainMenuController : MonoBehaviour
             if (gearsBackground != null) gearsBackground.SetActive(false);
             if (pauseButton != null) pauseButton.gameObject.SetActive(true);
             if (scoreText != null) scoreText.SetActive(true);
+            if (progressText != null) progressText.SetActive(true);
             gameObject.SetActive(false);
         }
     }

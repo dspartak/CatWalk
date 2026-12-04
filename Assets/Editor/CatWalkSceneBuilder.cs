@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System.IO;
+using System.Collections.Generic;
+using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
@@ -25,6 +27,18 @@ public static class CatWalkSceneBuilder
     public static void ManualBuildScene()
     {
         BuildScene(true);
+    }
+
+    [MenuItem("CatWalk/🐱 Собрать всё (Level 1 + Portal + Level 2)")]
+    public static void ManualBuildAll()
+    {
+        BuildScene(true);
+    }
+
+    [MenuItem("CatWalk/🚪 Собрать только Level 2")]
+    public static void ManualBuildLevel2Only()
+    {
+        BuildLevel2Standalone(true);
     }
 
     public static void BatchBuildScene()
@@ -65,13 +79,33 @@ public static class CatWalkSceneBuilder
         if (coinMat.HasProperty("_Metallic")) coinMat.SetFloat("_Metallic", 0.9f);
         if (coinMat.HasProperty("_Smoothness")) coinMat.SetFloat("_Smoothness", 0.85f);
 
+        Material portalRedMat = GetOrCreateMaterial("Portal_Red_Mat", new Color(0.95f, 0.15f, 0.15f, 0.9f), shader);
+        if (portalRedMat.HasProperty("_EmissionColor"))
+        {
+            portalRedMat.EnableKeyword("_EMISSION");
+            portalRedMat.SetColor("_EmissionColor", new Color(1f, 0.15f, 0.15f) * 1.5f);
+        }
+
+        Material portalGreenMat = GetOrCreateMaterial("Portal_Green_Mat", new Color(0.15f, 0.95f, 0.35f, 0.9f), shader);
+        if (portalGreenMat.HasProperty("_EmissionColor"))
+        {
+            portalGreenMat.EnableKeyword("_EMISSION");
+            portalGreenMat.SetColor("_EmissionColor", new Color(0.2f, 1f, 0.4f) * 2f);
+        }
+
+        Material portalFrameMat = GetOrCreateMaterial("Portal_Frame_Mat", new Color(0.4f, 0.3f, 0.15f, 1f), shader);
+        if (portalFrameMat.HasProperty("_Metallic")) portalFrameMat.SetFloat("_Metallic", 0.85f);
+        if (portalFrameMat.HasProperty("_Smoothness")) portalFrameMat.SetFloat("_Smoothness", 0.6f);
+
         // 2. Prefabs
         GameObject markerPrefab = CreateOrUpdateTapMarkerPrefab(markerMat);
         GameObject coinPrefab = CreateOrUpdateCoinPrefab(coinMat);
+        GameObject catPrefab = CreateOrUpdateCatPrefab(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat);
 
         // 3. Clear existing objects
         DestroyIfExists("Ground");
         DestroyIfExists("Cat");
+        DestroyIfExists("Portal");
         DestroyIfExists("Managers");
         DestroyIfExists("CoinSpawner");
         DestroyIfExists("ScoreManager");
@@ -129,103 +163,8 @@ public static class CatWalkSceneBuilder
         ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
 
         // 5. Cat GameObject
-        GameObject cat = new GameObject("Cat");
-        cat.transform.position = Vector3.zero;
-        cat.tag = "Player"; // Important for coin pickup!
-
-        CharacterController cc = cat.AddComponent<CharacterController>();
-        cc.center = new Vector3(0, 0.5f, 0);
-        cc.height = 1.0f;
-        cc.radius = 0.3f;
-
-        CatWander wander = cat.AddComponent<CatWander>();
-
-        // Общий визуальный контейнер котика (чтобы все части тела всегда были единым целым)
-        GameObject visuals = new GameObject("Visuals");
-        visuals.transform.SetParent(cat.transform, false);
-        visuals.transform.localPosition = Vector3.zero;
-
-        wander.body = visuals.transform; // Покачивается весь котик целиком, части не отрываются!
-
-        // Body
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        body.name = "Body";
-        body.transform.SetParent(visuals.transform, false);
-        body.transform.localPosition = new Vector3(0, 0.45f, 0);
-        body.transform.localRotation = Quaternion.Euler(90f, 0, 0);
-        body.transform.localScale = new Vector3(0.35f, 0.5f, 0.6f);
-        body.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(body.GetComponent<Collider>());
-
-        // Head
-        GameObject head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        head.name = "Head";
-        head.transform.SetParent(visuals.transform, false);
-        head.transform.localPosition = new Vector3(0, 0.8f, 0.55f);
-        head.transform.localScale = Vector3.one * 0.5f;
-        head.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(head.GetComponent<Collider>());
-
-        // Ears
-        GameObject earL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        earL.name = "EarL";
-        earL.transform.SetParent(visuals.transform, false);
-        earL.transform.localPosition = new Vector3(-0.15f, 1.1f, 0.5f);
-        earL.transform.localRotation = Quaternion.Euler(15f, 0, -20f);
-        earL.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
-        earL.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(earL.GetComponent<Collider>());
-
-        GameObject earR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        earR.name = "EarR";
-        earR.transform.SetParent(visuals.transform, false);
-        earR.transform.localPosition = new Vector3(0.15f, 1.1f, 0.5f);
-        earR.transform.localRotation = Quaternion.Euler(15f, 0, 20f);
-        earR.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
-        earR.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(earR.GetComponent<Collider>());
-
-        // Nose
-        GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        nose.name = "Nose";
-        nose.transform.SetParent(visuals.transform, false);
-        nose.transform.localPosition = new Vector3(0, 0.77f, 0.82f);
-        nose.transform.localScale = new Vector3(0.08f, 0.06f, 0.08f);
-        nose.GetComponent<MeshRenderer>().sharedMaterial = catPinkMat;
-        Object.DestroyImmediate(nose.GetComponent<Collider>());
-
-        // Eyes
-        GameObject eyeL = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        eyeL.name = "EyeL";
-        eyeL.transform.SetParent(visuals.transform, false);
-        eyeL.transform.localPosition = new Vector3(-0.12f, 0.9f, 0.75f);
-        eyeL.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
-        eyeL.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
-        Object.DestroyImmediate(eyeL.GetComponent<Collider>());
-
-        GameObject eyeR = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        eyeR.name = "EyeR";
-        eyeR.transform.SetParent(visuals.transform, false);
-        eyeR.transform.localPosition = new Vector3(0.12f, 0.9f, 0.75f);
-        eyeR.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
-        eyeR.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
-        Object.DestroyImmediate(eyeR.GetComponent<Collider>());
-
-        // Tail
-        GameObject tail = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        tail.name = "Tail";
-        tail.transform.SetParent(visuals.transform, false);
-        tail.transform.localPosition = new Vector3(0, 0.55f, -0.6f);
-        tail.transform.localRotation = Quaternion.Euler(30f, 0, 0);
-        tail.transform.localScale = new Vector3(0.08f, 0.45f, 0.08f);
-        tail.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(tail.GetComponent<Collider>());
-
-        // Legs (Paws)
-        CreatePaw("LegFL", new Vector3(-0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegFR", new Vector3(0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegBL", new Vector3(-0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegBR", new Vector3(0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
+        GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
+        CatWander wander = cat.GetComponent<CatWander>();
 
         // 6. Camera Setup
         Camera cam = Camera.main;
@@ -263,6 +202,16 @@ public static class CatWalkSceneBuilder
         spawner.spawnRadius = 8f;
         spawner.minDistanceFromCat = 3f;
 
+        // 8.5 Level Transition Portal (активируется при 20 монетах)
+        DestroyIfExists("Portal");
+        Physics.SyncTransforms();
+        Vector3 portalPos = new Vector3(0f, 0f, 15f);
+        if (Physics.Raycast(new Vector3(portalPos.x, 50f, portalPos.z), Vector3.down, out RaycastHit portalHit, 120f))
+        {
+            portalPos.y = portalHit.point.y;
+        }
+        GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, portalPos, "Level2", 20);
+
         // 9. UI Canvas with Score
         GameObject canvasObj = new GameObject("UI_Canvas");
         Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -298,10 +247,29 @@ public static class CatWalkSceneBuilder
         rt.sizeDelta = new Vector2(450f, 80f);
         scoreTextObj.SetActive(false); // Скрыт на старте, пока открыто меню
 
+        // ProgressText под ScoreText: «0 / 20» (до портала)
+        GameObject progressTextObj = new GameObject("ProgressText");
+        progressTextObj.transform.SetParent(canvasObj.transform, false);
+        TextMeshProUGUI progTmp = progressTextObj.AddComponent<TextMeshProUGUI>();
+        progTmp.text = "0 / 20";
+        progTmp.fontSize = 28;
+        progTmp.color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
+        progTmp.fontStyle = FontStyles.Normal;
+        progTmp.alignment = TextAlignmentOptions.TopRight;
+
+        RectTransform progRt = progTmp.rectTransform;
+        progRt.anchorMin = new Vector2(1f, 1f);
+        progRt.anchorMax = new Vector2(1f, 1f);
+        progRt.pivot = new Vector2(1f, 1f);
+        progRt.anchoredPosition = new Vector2(-40f, -95f);
+        progRt.sizeDelta = new Vector2(450f, 50f);
+        progressTextObj.SetActive(false); // Скрыт на старте, пока открыто меню
+
         // 10. ScoreManager
         GameObject scoreMgrObj = new GameObject("ScoreManager");
         ScoreManager sm = scoreMgrObj.AddComponent<ScoreManager>();
         sm.scoreText = tmp;
+        sm.progressText = progTmp;
 
         // 10.1 HUD Pause / Menu Button (в левом верхнем углу)
         GameObject pauseBtnObj = new GameObject("PauseButton");
@@ -562,6 +530,7 @@ public static class CatWalkSceneBuilder
         menuCtrl.exitButton = exitBtn;
         menuCtrl.pauseButton = pBtn;
         menuCtrl.scoreText = scoreTextObj;
+        menuCtrl.progressText = progressTextObj;
 
         // 10.5 SplashScreen (Studio Agata - 3 sec)
         string splashPath = "Assets/Textures/StudioAgata_Splash.jpg";
@@ -625,12 +594,36 @@ public static class CatWalkSceneBuilder
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         EditorSceneManager.SaveOpenScenes();
+
+        // Сохраняем актуальную копию Level1.unity при сборке из SampleScene
+        string sampleScenePath = "Assets/Scenes/SampleScene.unity";
+        string level1Path = "Assets/Scenes/Level1.unity";
+        try
+        {
+            string activePath = SceneManager.GetActiveScene().path;
+            if (File.Exists(sampleScenePath) && (!File.Exists(level1Path) || string.Equals(activePath, sampleScenePath, System.StringComparison.OrdinalIgnoreCase)))
+            {
+                File.Copy(sampleScenePath, level1Path, true);
+                AssetDatabase.ImportAsset(level1Path);
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("CatWalk: Копирование в Level1.unity пропущено: " + ex.Message);
+        }
+
+        // Автоматически генерируем сцену Level 2
+        BuildLevel2SceneInternal(groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab);
+
+        // Обновляем список сцен в Build Settings (Level1 + Level2)
+        UpdateBuildSettings();
+
         AssetDatabase.SaveAssets();
 
-        Debug.Log("CatWalk: Сцена успешно собрана (котик + монетки + UI счёта)!");
+        Debug.Log("CatWalk: Все сцены успешно собраны (Level 1 + Portal + Level 2)!");
         if (interactive)
         {
-            EditorUtility.DisplayDialog("CatWalk", "Сцена котика с монетками и счётом успешно собрана!\nНажмите Play для проверки.", "OK");
+            EditorUtility.DisplayDialog("CatWalk", "Сцены Level 1 и Level 2 успешно собраны!\nПортал за 20 монет настроен.\nНажмите Play для проверки.", "OK");
         }
     }
 
@@ -816,6 +809,395 @@ public static class CatWalkSceneBuilder
         AssetDatabase.SaveAssets();
         Debug.Log("CatWalk: Проект переключён на платформу Android и настроен!");
         EditorUtility.DisplayDialog("CatWalk", "Платформа переключена на Android!\nPackage: com.catwalk.game\nАрхитектура: ARM64\n\nТеперь откройте File -> Build Profiles (или Build Settings) и нажмите Build.", "OK");
+    }
+
+    public static GameObject BuildCat(Material catOrangeMat, Material catWhiteMat, Material catPinkMat, Material catBlackMat, Vector3 pos)
+    {
+        GameObject cat = new GameObject("Cat");
+        cat.transform.position = pos;
+        cat.tag = "Player"; // Важно для сбора монет и триггера портала!
+
+        CharacterController cc = cat.AddComponent<CharacterController>();
+        cc.center = new Vector3(0, 0.5f, 0);
+        cc.height = 1.0f;
+        cc.radius = 0.3f;
+
+        CatWander wander = cat.AddComponent<CatWander>();
+
+        // Общий визуальный контейнер котика
+        GameObject visuals = new GameObject("Visuals");
+        visuals.transform.SetParent(cat.transform, false);
+        visuals.transform.localPosition = Vector3.zero;
+
+        wander.body = visuals.transform;
+
+        // Body
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        body.name = "Body";
+        body.transform.SetParent(visuals.transform, false);
+        body.transform.localPosition = new Vector3(0, 0.45f, 0);
+        body.transform.localRotation = Quaternion.Euler(90f, 0, 0);
+        body.transform.localScale = new Vector3(0.35f, 0.5f, 0.6f);
+        body.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
+        Object.DestroyImmediate(body.GetComponent<Collider>());
+
+        // Head
+        GameObject head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        head.name = "Head";
+        head.transform.SetParent(visuals.transform, false);
+        head.transform.localPosition = new Vector3(0, 0.8f, 0.55f);
+        head.transform.localScale = Vector3.one * 0.5f;
+        head.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
+        Object.DestroyImmediate(head.GetComponent<Collider>());
+
+        // Ears
+        GameObject earL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        earL.name = "EarL";
+        earL.transform.SetParent(visuals.transform, false);
+        earL.transform.localPosition = new Vector3(-0.15f, 1.1f, 0.5f);
+        earL.transform.localRotation = Quaternion.Euler(15f, 0, -20f);
+        earL.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
+        earL.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
+        Object.DestroyImmediate(earL.GetComponent<Collider>());
+
+        GameObject earR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        earR.name = "EarR";
+        earR.transform.SetParent(visuals.transform, false);
+        earR.transform.localPosition = new Vector3(0.15f, 1.1f, 0.5f);
+        earR.transform.localRotation = Quaternion.Euler(15f, 0, 20f);
+        earR.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
+        earR.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
+        Object.DestroyImmediate(earR.GetComponent<Collider>());
+
+        // Nose
+        GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        nose.name = "Nose";
+        nose.transform.SetParent(visuals.transform, false);
+        nose.transform.localPosition = new Vector3(0, 0.77f, 0.82f);
+        nose.transform.localScale = new Vector3(0.08f, 0.06f, 0.08f);
+        nose.GetComponent<MeshRenderer>().sharedMaterial = catPinkMat;
+        Object.DestroyImmediate(nose.GetComponent<Collider>());
+
+        // Eyes
+        GameObject eyeL = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        eyeL.name = "EyeL";
+        eyeL.transform.SetParent(visuals.transform, false);
+        eyeL.transform.localPosition = new Vector3(-0.12f, 0.9f, 0.75f);
+        eyeL.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
+        eyeL.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
+        Object.DestroyImmediate(eyeL.GetComponent<Collider>());
+
+        GameObject eyeR = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        eyeR.name = "EyeR";
+        eyeR.transform.SetParent(visuals.transform, false);
+        eyeR.transform.localPosition = new Vector3(0.12f, 0.9f, 0.75f);
+        eyeR.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
+        eyeR.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
+        Object.DestroyImmediate(eyeR.GetComponent<Collider>());
+
+        // Tail
+        GameObject tail = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        tail.name = "Tail";
+        tail.transform.SetParent(visuals.transform, false);
+        tail.transform.localPosition = new Vector3(0, 0.55f, -0.6f);
+        tail.transform.localRotation = Quaternion.Euler(30f, 0, 0);
+        tail.transform.localScale = new Vector3(0.08f, 0.45f, 0.08f);
+        tail.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
+        Object.DestroyImmediate(tail.GetComponent<Collider>());
+
+        // Legs (Paws)
+        CreatePaw("LegFL", new Vector3(-0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
+        CreatePaw("LegFR", new Vector3(0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
+        CreatePaw("LegBL", new Vector3(-0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
+        CreatePaw("LegBR", new Vector3(0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
+
+        return cat;
+    }
+
+    public static GameObject CreateOrUpdateCatPrefab(Material catOrangeMat, Material catWhiteMat, Material catPinkMat, Material catBlackMat)
+    {
+        string path = "Assets/Prefabs/Cat.prefab";
+        GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(cat, path);
+        Object.DestroyImmediate(cat);
+        return prefab;
+    }
+
+    static GameObject CreatePortalObject(Material redMat, Material greenMat, Material frameMat, Vector3 position, string nextScene, int coinsReq)
+    {
+        GameObject portal = new GameObject("Portal");
+        portal.transform.position = position;
+
+        // Колонны портала
+        GameObject colL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        colL.name = "Column_Left";
+        colL.transform.SetParent(portal.transform, false);
+        colL.transform.localPosition = new Vector3(-1.0f, 1.5f, 0f);
+        colL.transform.localScale = new Vector3(0.35f, 1.5f, 0.35f);
+        colL.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
+        Object.DestroyImmediate(colL.GetComponent<Collider>());
+
+        GameObject colR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        colR.name = "Column_Right";
+        colR.transform.SetParent(portal.transform, false);
+        colR.transform.localPosition = new Vector3(1.0f, 1.5f, 0f);
+        colR.transform.localScale = new Vector3(0.35f, 1.5f, 0.35f);
+        colR.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
+        Object.DestroyImmediate(colR.GetComponent<Collider>());
+
+        // Верхняя арка
+        GameObject arch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        arch.name = "Arch_Top";
+        arch.transform.SetParent(portal.transform, false);
+        arch.transform.localPosition = new Vector3(0f, 3.1f, 0f);
+        arch.transform.localScale = new Vector3(2.4f, 0.3f, 0.5f);
+        arch.GetComponent<MeshRenderer>().sharedMaterial = frameMat;
+        Object.DestroyImmediate(arch.GetComponent<Collider>());
+
+        // LockedVisual: красный светящийся щит «закрыто»
+        GameObject lockedVis = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        lockedVis.name = "LockedVisual";
+        lockedVis.transform.SetParent(portal.transform, false);
+        lockedVis.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        lockedVis.transform.localScale = new Vector3(1.6f, 2.9f, 0.15f);
+        lockedVis.GetComponent<MeshRenderer>().sharedMaterial = redMat;
+        Object.DestroyImmediate(lockedVis.GetComponent<Collider>());
+
+        // UnlockedVisual: изумрудно-зеленый светящийся портал «открыто»
+        GameObject unlockedVis = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        unlockedVis.name = "UnlockedVisual";
+        unlockedVis.transform.SetParent(portal.transform, false);
+        unlockedVis.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        unlockedVis.transform.localScale = new Vector3(1.6f, 2.9f, 0.15f);
+        unlockedVis.GetComponent<MeshRenderer>().sharedMaterial = greenMat;
+        Object.DestroyImmediate(unlockedVis.GetComponent<Collider>());
+        unlockedVis.SetActive(false);
+
+        // Подсказка над порталом
+        GameObject hintObj = new GameObject("LockedHint");
+        hintObj.transform.SetParent(portal.transform, false);
+        hintObj.transform.localPosition = new Vector3(0f, 3.65f, 0f);
+        TextMeshPro hintTmp = hintObj.AddComponent<TextMeshPro>();
+        hintTmp.text = "ПОРТАЛ\nНужно 20 монет";
+        hintTmp.fontSize = 4;
+        hintTmp.alignment = TextAlignmentOptions.Center;
+        hintTmp.color = new Color(1f, 0.85f, 0.4f);
+
+        // Коллайдер триггера и физика перехода
+        BoxCollider boxCol = portal.AddComponent<BoxCollider>();
+        boxCol.isTrigger = true;
+        boxCol.size = new Vector3(2.2f, 3.2f, 1.4f);
+        boxCol.center = new Vector3(0f, 1.5f, 0f);
+
+        Rigidbody rb = portal.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+
+        LevelPortal lp = portal.AddComponent<LevelPortal>();
+        lp.nextSceneName = nextScene;
+        lp.coinsRequired = coinsReq;
+        lp.lockedVisual = lockedVis;
+        lp.unlockedVisual = unlockedVis;
+        lp.lockedHint = hintObj;
+
+        return portal;
+    }
+
+    public static void BuildLevel2Standalone(bool interactive)
+    {
+        EnsureDirectories();
+        EnsureNewInputSystem();
+        AddTag("Ground");
+        AddTag("Player");
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+
+        Material groundMat = GetOrCreateMaterial("Ground_Mat", new Color(0.35f, 0.68f, 0.35f), shader);
+        Material catOrangeMat = GetOrCreateMaterial("Cat_Orange_Mat", new Color(0.95f, 0.55f, 0.2f), shader);
+        Material catWhiteMat = GetOrCreateMaterial("Cat_White_Mat", new Color(0.95f, 0.95f, 0.95f), shader);
+        Material catPinkMat = GetOrCreateMaterial("Cat_Pink_Mat", new Color(0.96f, 0.65f, 0.7f), shader);
+        Material catBlackMat = GetOrCreateMaterial("Cat_Black_Mat", new Color(0.1f, 0.1f, 0.1f), shader);
+        Material markerMat = GetOrCreateMaterial("TapMarker_Mat", new Color(1f, 0.25f, 0.25f, 0.75f), shader);
+        
+        Material coinMat = GetOrCreateMaterial("Coin_Gold_Mat", new Color(1f, 0.85f, 0.15f), shader);
+        if (coinMat.HasProperty("_Metallic")) coinMat.SetFloat("_Metallic", 0.9f);
+        if (coinMat.HasProperty("_Smoothness")) coinMat.SetFloat("_Smoothness", 0.85f);
+
+        GameObject markerPrefab = CreateOrUpdateTapMarkerPrefab(markerMat);
+        GameObject coinPrefab = CreateOrUpdateCoinPrefab(coinMat);
+
+        BuildLevel2SceneInternal(groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab);
+        UpdateBuildSettings();
+
+        if (interactive)
+        {
+            EditorUtility.DisplayDialog("CatWalk", "Сцена Level 2 успешно создана и добавлена в Build Settings!\nФайл: Assets/Scenes/Level2.unity", "OK");
+        }
+    }
+
+    public static void BuildLevel2SceneInternal(Material groundMat, Material catOrangeMat, Material catWhiteMat, Material catPinkMat, Material catBlackMat, GameObject markerPrefab, GameObject coinPrefab)
+    {
+        string level2Path = "Assets/Scenes/Level2.unity";
+        Scene level2Scene;
+
+        bool sceneExisted = File.Exists(level2Path);
+        if (sceneExisted)
+        {
+            level2Scene = EditorSceneManager.OpenScene(level2Path, OpenSceneMode.Additive);
+            foreach (var root in level2Scene.GetRootGameObjects())
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+        else
+        {
+            level2Scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        }
+
+        // 1. Площадка (Plane) scale 5,1,5 с тегом Ground
+        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        ground.name = "Ground";
+        ground.transform.position = Vector3.zero;
+        ground.transform.localScale = new Vector3(5f, 1f, 5f);
+        ground.tag = "Ground";
+        ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
+        SceneManager.MoveGameObjectToScene(ground, level2Scene);
+
+        // 2. Направленный свет
+        GameObject dirLightObj = new GameObject("Directional Light");
+        Light dirLight = dirLightObj.AddComponent<Light>();
+        dirLight.type = LightType.Directional;
+        dirLight.transform.rotation = Quaternion.Euler(50f, -30f, 0);
+        dirLight.color = new Color(1f, 0.96f, 0.88f);
+        dirLight.intensity = 1.2f;
+        SceneManager.MoveGameObjectToScene(dirLightObj, level2Scene);
+
+        // 3. Точка спавна кошки
+        GameObject spawnPointObj = new GameObject("SpawnPoint");
+        spawnPointObj.transform.position = Vector3.zero;
+        spawnPointObj.AddComponent<CatSpawnPoint>();
+        SceneManager.MoveGameObjectToScene(spawnPointObj, level2Scene);
+
+        // 4. Кошка
+        GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
+        CatWander wander = cat.GetComponent<CatWander>();
+        SceneManager.MoveGameObjectToScene(cat, level2Scene);
+
+        // 5. Камера с CameraFollow и ScreenAwake
+        GameObject camObj = new GameObject("Main Camera");
+        camObj.tag = "MainCamera";
+        Camera cam = camObj.AddComponent<Camera>();
+        camObj.AddComponent<AudioListener>();
+        cam.transform.position = new Vector3(0, 6f, -8f);
+        cam.transform.rotation = Quaternion.Euler(30f, 0, 0);
+        CameraFollow follow = camObj.AddComponent<CameraFollow>();
+        follow.target = cat.transform;
+        follow.offset = new Vector3(0, 6f, -8f);
+        follow.smooth = 4f;
+        camObj.AddComponent<ScreenAwake>();
+        SceneManager.MoveGameObjectToScene(camObj, level2Scene);
+
+        // 6. Менеджеры управления
+        GameObject managers = new GameObject("Managers");
+        TapToMove tap = managers.AddComponent<TapToMove>();
+        tap.cat = wander;
+        tap.cam = cam;
+        tap.groundMask = ~0;
+        tap.tapMarkerPrefab = markerPrefab;
+        managers.AddComponent<ScreenAwake>();
+        SceneManager.MoveGameObjectToScene(managers, level2Scene);
+
+        // 7. Coin Spawner
+        GameObject spawnerObj = new GameObject("CoinSpawner");
+        CoinSpawner spawner = spawnerObj.AddComponent<CoinSpawner>();
+        spawner.coinPrefab = coinPrefab;
+        spawner.cat = cat.transform;
+        spawner.maxCoins = 15;
+        spawner.spawnRadius = 15f;
+        spawner.minDistanceFromCat = 3f;
+        SceneManager.MoveGameObjectToScene(spawnerObj, level2Scene);
+
+        // 8. UI Canvas
+        GameObject canvasObj = new GameObject("UI_Canvas");
+        Canvas canvas = canvasObj.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        canvasObj.AddComponent<GraphicRaycaster>();
+
+        GameObject esObj = new GameObject("EventSystem");
+        esObj.AddComponent<UnityEngine.EventSystems.EventSystem>();
+        esObj.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+        SceneManager.MoveGameObjectToScene(esObj, level2Scene);
+
+        GameObject scoreTextObj = new GameObject("ScoreText");
+        scoreTextObj.transform.SetParent(canvasObj.transform, false);
+        TextMeshProUGUI tmp = scoreTextObj.AddComponent<TextMeshProUGUI>();
+        tmp.text = "Монетки: " + GameState.Coins;
+        tmp.fontSize = 42;
+        tmp.color = new Color(1f, 0.95f, 0.2f);
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.alignment = TextAlignmentOptions.TopRight;
+        RectTransform rt = tmp.rectTransform;
+        rt.anchorMin = new Vector2(1f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(1f, 1f);
+        rt.anchoredPosition = new Vector2(-40f, -40f);
+        rt.sizeDelta = new Vector2(450f, 80f);
+
+        GameObject progressTextObj = new GameObject("ProgressText");
+        progressTextObj.transform.SetParent(canvasObj.transform, false);
+        TextMeshProUGUI progTmp = progressTextObj.AddComponent<TextMeshProUGUI>();
+        progTmp.text = "Локация 2";
+        progTmp.fontSize = 28;
+        progTmp.color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
+        progTmp.fontStyle = FontStyles.Normal;
+        progTmp.alignment = TextAlignmentOptions.TopRight;
+        RectTransform progRt = progTmp.rectTransform;
+        progRt.anchorMin = new Vector2(1f, 1f);
+        progRt.anchorMax = new Vector2(1f, 1f);
+        progRt.pivot = new Vector2(1f, 1f);
+        progRt.anchoredPosition = new Vector2(-40f, -100f);
+        progRt.sizeDelta = new Vector2(450f, 50f);
+
+        GameObject scoreMgrObj = new GameObject("ScoreManager");
+        ScoreManager sm = scoreMgrObj.AddComponent<ScoreManager>();
+        sm.scoreText = tmp;
+        // Оставляем progressText пустым на Level 2, чтобы текст «Локация 2» не перезаписывался счётчиком «20 / 20»
+        sm.progressText = null;
+        SceneManager.MoveGameObjectToScene(canvasObj, level2Scene);
+        SceneManager.MoveGameObjectToScene(scoreMgrObj, level2Scene);
+
+        // Сохраняем сцену Level 2 и выгружаем её
+        EditorSceneManager.SaveScene(level2Scene, level2Path);
+        EditorSceneManager.CloseScene(level2Scene, true);
+        Debug.Log("CatWalk: Сцена Level 2 успешно сохранена по пути " + level2Path);
+    }
+
+    public static void UpdateBuildSettings()
+    {
+        var scenes = new List<EditorBuildSettingsScene>();
+        string[] candidates = new string[]
+        {
+            "Assets/Scenes/SampleScene.unity",
+            "Assets/Scenes/Level1.unity",
+            "Assets/Scenes/Level2.unity"
+        };
+
+        foreach (var p in candidates)
+        {
+            if (File.Exists(p))
+            {
+                scenes.Add(new EditorBuildSettingsScene(p, true));
+            }
+        }
+
+        EditorBuildSettings.scenes = scenes.ToArray();
+        AssetDatabase.SaveAssets();
+        Debug.Log("CatWalk: Build Settings обновлены, активных сцен: " + scenes.Count);
     }
     static void EnsureNewInputSystem()
     {
