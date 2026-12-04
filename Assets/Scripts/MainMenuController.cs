@@ -18,6 +18,7 @@ public class MainMenuController : MonoBehaviour
     [Header("HUD")]
     public GameObject scoreText;
     public GameObject progressText;
+    public GameObject joystickUI;
 
     [Header("3D Шестеренки (задник)")]
     public GameObject gearsBackground;
@@ -141,6 +142,10 @@ public class MainMenuController : MonoBehaviour
         {
             progressText.SetActive(!visible);
         }
+        if (joystickUI != null)
+        {
+            joystickUI.SetActive(!visible);
+        }
         if (!visible) gameObject.SetActive(false);
     }
 
@@ -156,6 +161,7 @@ public class MainMenuController : MonoBehaviour
             if (pauseButton != null) pauseButton.gameObject.SetActive(false);
             if (scoreText != null) scoreText.SetActive(false);
             if (progressText != null) progressText.SetActive(false);
+            if (joystickUI != null) joystickUI.SetActive(false);
         }
 
         float startAlpha = canvasGroup.alpha;
@@ -178,6 +184,7 @@ public class MainMenuController : MonoBehaviour
             if (pauseButton != null) pauseButton.gameObject.SetActive(true);
             if (scoreText != null) scoreText.SetActive(true);
             if (progressText != null) progressText.SetActive(true);
+            if (joystickUI != null) joystickUI.SetActive(true);
             gameObject.SetActive(false);
         }
     }

@@ -19,6 +19,7 @@ public class CatWander : MonoBehaviour
     public float bobSpeed = 9f;
 
     private CharacterController controller;
+    private CatDirectControl directControl;
     private Vector3 homePoint;
     private Vector3 targetPoint;
     private float idleTimer;
@@ -30,6 +31,7 @@ public class CatWander : MonoBehaviour
     void Start()
     {
         controller = GetComponent<CharacterController>();
+        directControl = GetComponent<CatDirectControl>();
         homePoint = transform.position;
         if (body != null) initialBodyLocalPos = body.localPosition;
         PickNewTarget();
@@ -37,8 +39,28 @@ public class CatWander : MonoBehaviour
 
     void Update()
     {
+        if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
+            return;
+
+        if (directControl != null && directControl.IsActive)
+            return;
+
         if (isWalking) Walk();
         else Idle();
+    }
+
+    public void OnDirectControlActive()
+    {
+        isWalking = false;
+        isManual = false;
+        homePoint = transform.position;
+        idleTimer = idleTimeMax;
+    }
+
+    public void OnDirectControlReleased()
+    {
+        homePoint = transform.position;
+        idleTimer = Random.Range(idleTimeMin, idleTimeMax);
     }
 
     public void SetManualTarget(Vector3 point)
@@ -65,7 +87,9 @@ public class CatWander : MonoBehaviour
 
         Quaternion targetRot = Quaternion.LookRotation(direction);
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
-        controller.Move(direction.normalized * moveSpeed * Time.deltaTime);
+        Vector3 move = direction.normalized * moveSpeed;
+        move.y = controller.isGrounded ? -2f : -9.81f;
+        controller.Move(move * Time.deltaTime);
 
         if (body != null)
         {

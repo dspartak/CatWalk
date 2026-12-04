@@ -17,6 +17,10 @@ public static class CatWalkSceneBuilder
 
     static void AutoBuildIfFresh()
     {
+        string scenePath = SceneManager.GetActiveScene().path;
+        if (!string.IsNullOrEmpty(scenePath) && !scenePath.EndsWith("SampleScene.unity"))
+            return;
+
         if (GameObject.Find("Cat") == null)
         {
             BuildScene(false);
@@ -29,10 +33,70 @@ public static class CatWalkSceneBuilder
         BuildScene(true);
     }
 
-    [MenuItem("CatWalk/🐱 Собрать всё (Level 1 + Portal + Level 2)")]
-    public static void ManualBuildAll()
+    [MenuItem("CatWalk/🗺️ Создать 10 пустых уровней (Level 1..10)")]
+    public static void ManualCreateEmptyLevels()
     {
-        BuildScene(true);
+        int created = EnsureEmptyLevelsExist(10);
+        UpdateBuildSettings();
+        EditorUtility.DisplayDialog(
+            "CatWalk",
+            $"Готово! Уровни Level1..Level10 проверены (создано новых: {created}) и добавлены в Build Settings.",
+            "OK");
+    }
+
+    [MenuItem("CatWalk/🕹️ Добавить джойстик в текущую сцену")]
+    public static void ManualAddJoystickToScene()
+    {
+        GameObject cat = GameObject.FindGameObjectWithTag("Player");
+        if (cat == null) cat = GameObject.Find("Cat");
+
+        CatDirectControl directControl = null;
+        if (cat != null)
+        {
+            directControl = cat.GetComponent<CatDirectControl>();
+            if (directControl == null)
+            {
+                directControl = cat.AddComponent<CatDirectControl>();
+                Transform visuals = cat.transform.Find("Visuals");
+                if (visuals != null) directControl.body = visuals;
+            }
+        }
+
+        Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+        if (canvas == null)
+        {
+            GameObject canvasObj = new GameObject("UI_Canvas");
+            canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            canvasObj.AddComponent<GraphicRaycaster>();
+        }
+
+        if (Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+        {
+            GameObject es = new GameObject("EventSystem");
+            es.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+        }
+
+        VirtualJoystick existing = Object.FindFirstObjectByType<VirtualJoystick>(FindObjectsInactive.Include);
+        if (existing != null) Object.DestroyImmediate(existing.gameObject);
+
+        MainMenuController menuCtrl = Object.FindFirstObjectByType<MainMenuController>(FindObjectsInactive.Include);
+        GameObject joyObj = CreateJoystickUI(canvas.transform, directControl, startActive: menuCtrl == null);
+
+        if (menuCtrl != null)
+        {
+            joyObj.transform.SetSiblingIndex(menuCtrl.transform.GetSiblingIndex());
+            menuCtrl.joystickUI = joyObj;
+            EditorUtility.SetDirty(menuCtrl);
+        }
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        EditorUtility.DisplayDialog("CatWalk", "Виртуальный джойстик добавлен на сцену и привязан к котику!", "OK");
     }
 
     [MenuItem("CatWalk/🚪 Собрать только Level 2")]
@@ -165,6 +229,7 @@ public static class CatWalkSceneBuilder
         // 5. Cat GameObject
         GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
         CatWander wander = cat.GetComponent<CatWander>();
+        CatDirectControl directControl = cat.GetComponent<CatDirectControl>();
 
         // 6. Camera Setup
         Camera cam = Camera.main;
@@ -299,6 +364,9 @@ public static class CatWalkSceneBuilder
         pTextRt.anchorMax = Vector2.one;
         pTextRt.offsetMin = Vector2.zero;
         pTextRt.offsetMax = Vector2.zero;
+
+        // 10.15 Виртуальный джойстик (в левом нижнем углу, скрыт пока открыто меню)
+        GameObject joystickObj = CreateJoystickUI(canvasObj.transform, directControl, startActive: false);
 
         // 10.2 Изолированная 3D-студия шестеренок (MenuGearsStudio)
         // Расположена высоко над лесом (Y = 100), поэтому никакие деревья уровня никогда не попадут в кадр!
@@ -531,6 +599,7 @@ public static class CatWalkSceneBuilder
         menuCtrl.pauseButton = pBtn;
         menuCtrl.scoreText = scoreTextObj;
         menuCtrl.progressText = progressTextObj;
+        menuCtrl.joystickUI = joystickObj;
 
         // 10.5 SplashScreen (Studio Agata - 3 sec)
         string splashPath = "Assets/Textures/StudioAgata_Splash.jpg";
@@ -595,35 +664,18 @@ public static class CatWalkSceneBuilder
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         EditorSceneManager.SaveOpenScenes();
 
-        // Сохраняем актуальную копию Level1.unity при сборке из SampleScene
-        string sampleScenePath = "Assets/Scenes/SampleScene.unity";
-        string level1Path = "Assets/Scenes/Level1.unity";
-        try
-        {
-            string activePath = SceneManager.GetActiveScene().path;
-            if (File.Exists(sampleScenePath) && (!File.Exists(level1Path) || string.Equals(activePath, sampleScenePath, System.StringComparison.OrdinalIgnoreCase)))
-            {
-                File.Copy(sampleScenePath, level1Path, true);
-                AssetDatabase.ImportAsset(level1Path);
-            }
-        }
-        catch (System.Exception ex)
-        {
-            Debug.LogWarning("CatWalk: Копирование в Level1.unity пропущено: " + ex.Message);
-        }
+        // Создаём недостающие пустые уровни Level1..Level10 (не перезаписывая существующие)
+        EnsureEmptyLevelsExist(10);
 
-        // Автоматически генерируем сцену Level 2
-        BuildLevel2SceneInternal(groundMat, catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, markerPrefab, coinPrefab);
-
-        // Обновляем список сцен в Build Settings (Level1 + Level2)
+        // Обновляем список сцен в Build Settings (SampleScene + Level1..Level10)
         UpdateBuildSettings();
 
         AssetDatabase.SaveAssets();
 
-        Debug.Log("CatWalk: Все сцены успешно собраны (Level 1 + Portal + Level 2)!");
+        Debug.Log("CatWalk: Сцена, джойстик и 10 уровней (Level1..Level10) успешно настроены!");
         if (interactive)
         {
-            EditorUtility.DisplayDialog("CatWalk", "Сцены Level 1 и Level 2 успешно собраны!\nПортал за 20 монет настроен.\nНажмите Play для проверки.", "OK");
+            EditorUtility.DisplayDialog("CatWalk", "Сцена, виртуальный джойстик и 10 уровней (Level1..Level10) успешно настроены!\nНажмите Play для проверки.", "OK");
         }
     }
 
@@ -823,6 +875,7 @@ public static class CatWalkSceneBuilder
         cc.radius = 0.3f;
 
         CatWander wander = cat.AddComponent<CatWander>();
+        CatDirectControl directControl = cat.AddComponent<CatDirectControl>();
 
         // Общий визуальный контейнер котика
         GameObject visuals = new GameObject("Visuals");
@@ -830,6 +883,7 @@ public static class CatWalkSceneBuilder
         visuals.transform.localPosition = Vector3.zero;
 
         wander.body = visuals.transform;
+        directControl.body = visuals.transform;
 
         // Body
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -1083,6 +1137,7 @@ public static class CatWalkSceneBuilder
         // 4. Кошка
         GameObject cat = BuildCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat, Vector3.zero);
         CatWander wander = cat.GetComponent<CatWander>();
+        CatDirectControl directControl = cat.GetComponent<CatDirectControl>();
         SceneManager.MoveGameObjectToScene(cat, level2Scene);
 
         // 5. Камера с CameraFollow и ScreenAwake
@@ -1163,6 +1218,9 @@ public static class CatWalkSceneBuilder
         progRt.anchoredPosition = new Vector2(-40f, -100f);
         progRt.sizeDelta = new Vector2(450f, 50f);
 
+        // Виртуальный джойстик на Level 2
+        CreateJoystickUI(canvasObj.transform, directControl, startActive: true);
+
         GameObject scoreMgrObj = new GameObject("ScoreManager");
         ScoreManager sm = scoreMgrObj.AddComponent<ScoreManager>();
         sm.scoreText = tmp;
@@ -1177,15 +1235,73 @@ public static class CatWalkSceneBuilder
         Debug.Log("CatWalk: Сцена Level 2 успешно сохранена по пути " + level2Path);
     }
 
+    static GameObject CreateJoystickUI(Transform parentCanvas, CatDirectControl directControl, bool startActive)
+    {
+        GameObject joyBg = new GameObject("VirtualJoystick");
+        joyBg.transform.SetParent(parentCanvas, false);
+
+        RectTransform bgRt = joyBg.AddComponent<RectTransform>();
+        bgRt.anchorMin = new Vector2(0f, 0f);
+        bgRt.anchorMax = new Vector2(0f, 0f);
+        bgRt.pivot = new Vector2(0.5f, 0.5f);
+        bgRt.anchoredPosition = new Vector2(180f, 180f);
+        bgRt.sizeDelta = new Vector2(240f, 240f);
+
+        Image bgImg = joyBg.AddComponent<Image>();
+        bgImg.color = new Color(0.16f, 0.12f, 0.08f, 0.55f);
+
+        GameObject handleObj = new GameObject("Handle");
+        handleObj.transform.SetParent(joyBg.transform, false);
+
+        RectTransform handleRt = handleObj.AddComponent<RectTransform>();
+        handleRt.anchorMin = new Vector2(0.5f, 0.5f);
+        handleRt.anchorMax = new Vector2(0.5f, 0.5f);
+        handleRt.pivot = new Vector2(0.5f, 0.5f);
+        handleRt.anchoredPosition = Vector2.zero;
+        handleRt.sizeDelta = new Vector2(100f, 100f);
+
+        Image handleImg = handleObj.AddComponent<Image>();
+        handleImg.color = new Color(1f, 0.86f, 0.45f, 0.92f);
+        handleImg.raycastTarget = false;
+
+        VirtualJoystick joystick = joyBg.AddComponent<VirtualJoystick>();
+        joystick.handle = handleRt;
+        joystick.maxRadius = 85f;
+        joystick.cat = directControl;
+
+        joyBg.SetActive(startActive);
+        return joyBg;
+    }
+
+    public static int EnsureEmptyLevelsExist(int totalLevels = 10)
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Scenes"))
+            AssetDatabase.CreateFolder("Assets", "Scenes");
+
+        int created = 0;
+        for (int i = 1; i <= totalLevels; i++)
+        {
+            string levelPath = $"Assets/Scenes/Level{i}.unity";
+            if (File.Exists(levelPath)) continue;
+
+            Scene emptyScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            EditorSceneManager.SaveScene(emptyScene, levelPath);
+            EditorSceneManager.CloseScene(emptyScene, true);
+            created++;
+        }
+
+        if (created > 0) AssetDatabase.Refresh();
+        return created;
+    }
+
     public static void UpdateBuildSettings()
     {
         var scenes = new List<EditorBuildSettingsScene>();
-        string[] candidates = new string[]
+        var candidates = new List<string> { "Assets/Scenes/SampleScene.unity" };
+        for (int i = 1; i <= 10; i++)
         {
-            "Assets/Scenes/SampleScene.unity",
-            "Assets/Scenes/Level1.unity",
-            "Assets/Scenes/Level2.unity"
-        };
+            candidates.Add($"Assets/Scenes/Level{i}.unity");
+        }
 
         foreach (var p in candidates)
         {

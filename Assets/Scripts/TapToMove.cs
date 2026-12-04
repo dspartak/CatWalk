@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -54,8 +56,11 @@ public class TapToMove : MonoBehaviour
 
     void HandleTap(Vector2 screenPos)
     {
-        // Не двигать котика при кликах по UI или когда открыто главное меню
-        if (UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+        // Не двигать котика при использовании джойстика, кликах по UI или когда открыто главное меню
+        if (VirtualJoystick.IsDragging)
+            return;
+
+        if (IsPointerOverUI(screenPos))
             return;
 
         if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
@@ -74,5 +79,17 @@ public class TapToMove : MonoBehaviour
                 Destroy(m, markerLifetime);
             }
         }
+    }
+
+    private static bool IsPointerOverUI(Vector2 screenPos)
+    {
+        EventSystem es = EventSystem.current;
+        if (es == null) return false;
+        if (es.IsPointerOverGameObject()) return true;
+
+        PointerEventData ped = new PointerEventData(es) { position = screenPos };
+        List<RaycastResult> results = new List<RaycastResult>();
+        es.RaycastAll(ped, results);
+        return results.Count > 0;
     }
 }
