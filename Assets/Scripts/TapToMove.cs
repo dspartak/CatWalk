@@ -76,6 +76,7 @@ public class TapToMove : MonoBehaviour
             if (tapMarkerPrefab != null)
             {
                 GameObject m = Instantiate(tapMarkerPrefab, hit.point + Vector3.up * 0.05f, Quaternion.identity);
+                m.SetActive(true);
                 Destroy(m, markerLifetime);
             }
         }

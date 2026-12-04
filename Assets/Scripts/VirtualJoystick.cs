@@ -17,6 +17,8 @@ public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     public static bool IsDragging { get; private set; }
     public Vector2 InputVector { get; private set; }
 
+    public static void ClearDragState() => IsDragging = false;
+
     private RectTransform bg;
     private static Sprite cachedBgSprite;
     private static Sprite cachedHandleSprite;

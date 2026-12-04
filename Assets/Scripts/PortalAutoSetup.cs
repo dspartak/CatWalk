@@ -122,7 +122,11 @@ public static class PortalAutoSetup
         MeshRenderer mr = go.GetComponent<MeshRenderer>();
         if (mr != null && mat != null) mr.sharedMaterial = mat;
         Collider col = go.GetComponent<Collider>();
-        if (col != null) Object.Destroy(col);
+        if (col != null)
+        {
+            col.enabled = false;
+            Object.Destroy(col);
+        }
         return go;
     }
 

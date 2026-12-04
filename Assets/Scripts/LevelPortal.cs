@@ -11,7 +11,7 @@ public class LevelPortal : MonoBehaviour
     [Header("Переход")]
     public string nextSceneName = "Level2";
     public int coinsRequired = 20;
-    public float enterDistance = 1.4f;
+    public float enterDistance = 1.6f;
 
     [Header("Визуал")]
     public GameObject lockedVisual;    // красный «закрыто»
@@ -69,6 +69,11 @@ public class LevelPortal : MonoBehaviour
         if (unlocked && !transitioning)
         {
             GameObject cat = GameObject.FindGameObjectWithTag("Player");
+            if (cat == null)
+            {
+                CatDirectControl dc = Object.FindFirstObjectByType<CatDirectControl>();
+                if (dc != null) cat = dc.gameObject;
+            }
             if (cat != null)
             {
                 Vector3 p = transform.position;
@@ -146,6 +151,7 @@ public class LevelPortal : MonoBehaviour
         }
 
         transitioning = true;
+        VirtualJoystick.ClearDragState();
 
         if (enterSound != null)
             AudioSource.PlayClipAtPoint(enterSound, transform.position);

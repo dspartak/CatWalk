@@ -74,7 +74,8 @@ public static class JoystickAutoSetup
             GameObject es = new GameObject("EventSystem");
             es.AddComponent<EventSystem>();
 #if ENABLE_INPUT_SYSTEM
-            es.AddComponent<InputSystemUIInputModule>();
+            InputSystemUIInputModule uiModule = es.AddComponent<InputSystemUIInputModule>();
+            uiModule.AssignDefaultActions();
 #else
             es.AddComponent<StandaloneInputModule>();
 #endif

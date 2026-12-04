@@ -70,6 +70,7 @@ public class CoinSpawner : MonoBehaviour
             if (tooClose) continue;
 
             GameObject go = Instantiate(coinPrefab, hit.point + Vector3.up * 0.5f, coinPrefab.transform.rotation);
+            go.SetActive(true);
             Coin coin = go.GetComponent<Coin>();
             if (coin != null) activeCoins.Add(coin);
             return;
