@@ -668,27 +668,11 @@ public class BusTransitionController : MonoBehaviour
 
     private void BuildMiniCatPassenger(Transform parent)
     {
-        Material orange = CreateMat(new Color(0.95f, 0.55f, 0.2f), 0f, 0.35f);
-        Material white = CreateMat(new Color(0.95f, 0.95f, 0.95f), 0f, 0.35f);
-        Material pink = CreateMat(new Color(0.96f, 0.65f, 0.7f), 0f, 0.4f);
-        Material black = CreateMat(new Color(0.1f, 0.1f, 0.1f), 0f, 0.5f);
-
         GameObject cat = new GameObject("CatPassenger");
         cat.transform.SetParent(parent, false);
         cat.transform.localPosition = Vector3.zero;
 
-        CreatePrimitivePart("Body", PrimitiveType.Capsule, cat.transform, new Vector3(0, 0.45f, 0), Quaternion.Euler(90f, 0, 0), new Vector3(0.35f, 0.5f, 0.6f), orange);
-        CreatePrimitivePart("Head", PrimitiveType.Sphere, cat.transform, new Vector3(0, 0.8f, 0.55f), Quaternion.identity, Vector3.one * 0.5f, orange);
-        CreatePrimitivePart("EarL", PrimitiveType.Cylinder, cat.transform, new Vector3(-0.15f, 1.1f, 0.5f), Quaternion.Euler(15f, 0, -20f), new Vector3(0.1f, 0.15f, 0.05f), orange);
-        CreatePrimitivePart("EarR", PrimitiveType.Cylinder, cat.transform, new Vector3(0.15f, 1.1f, 0.5f), Quaternion.Euler(15f, 0, 20f), new Vector3(0.1f, 0.15f, 0.05f), orange);
-        CreatePrimitivePart("Nose", PrimitiveType.Sphere, cat.transform, new Vector3(0, 0.77f, 0.82f), Quaternion.identity, new Vector3(0.08f, 0.06f, 0.08f), pink);
-        CreatePrimitivePart("EyeL", PrimitiveType.Sphere, cat.transform, new Vector3(-0.12f, 0.9f, 0.75f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.04f), black);
-        CreatePrimitivePart("EyeR", PrimitiveType.Sphere, cat.transform, new Vector3(0.12f, 0.9f, 0.75f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.04f), black);
-        CreatePrimitivePart("Tail", PrimitiveType.Capsule, cat.transform, new Vector3(0, 0.55f, -0.6f), Quaternion.Euler(30f, 0, 0), new Vector3(0.08f, 0.45f, 0.08f), orange);
-        CreatePrimitivePart("LegFL", PrimitiveType.Cylinder, cat.transform, new Vector3(-0.15f, 0.22f, 0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePrimitivePart("LegFR", PrimitiveType.Cylinder, cat.transform, new Vector3(0.15f, 0.22f, 0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePrimitivePart("LegBL", PrimitiveType.Cylinder, cat.transform, new Vector3(-0.15f, 0.22f, -0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePrimitivePart("LegBR", PrimitiveType.Cylinder, cat.transform, new Vector3(0.15f, 0.22f, -0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
+        VoxelCatBuilder.BuildVisuals(cat.transform);
     }
 
     private void AnimateBusMotion(CubeBusRig bus, float wheelDegPerSec, float time, float bounceIntensity)

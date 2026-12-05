@@ -135,6 +135,44 @@ public static class CatWalkSceneBuilder
             "OK");
     }
 
+    [MenuItem("CatWalk/🐱 Пересобрать только кошку на сцене")]
+    public static void ManualRebuildCatOnly()
+    {
+        EnsureDirectories();
+        VoxelCatBuilder.CatPalette pal = GetOrCreateVoxelCatPalette(null);
+
+        GameObject existingCat = GameObject.FindGameObjectWithTag("Player");
+        if (existingCat == null) existingCat = GameObject.Find("Cat");
+
+        if (existingCat != null)
+        {
+            Transform visuals = existingCat.transform.Find("Visuals");
+            if (visuals == null)
+            {
+                GameObject vObj = new GameObject("Visuals");
+                vObj.transform.SetParent(existingCat.transform, false);
+                visuals = vObj.transform;
+            }
+            for (int i = visuals.childCount - 1; i >= 0; i--)
+            {
+                Object.DestroyImmediate(visuals.GetChild(i).gameObject);
+            }
+            VoxelCatBuilder.BuildVisuals(visuals, pal);
+
+            CatWander wander = existingCat.GetComponent<CatWander>();
+            if (wander != null) wander.body = visuals;
+            CatDirectControl direct = existingCat.GetComponent<CatDirectControl>();
+            if (direct != null) direct.body = visuals;
+            EditorUtility.SetDirty(existingCat);
+        }
+
+        CreateOrUpdateCatPrefab(null, null, null, null);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        AssetDatabase.SaveAssets();
+        EditorUtility.DisplayDialog("CatWalk", "Воксельная кошка с синим рюкзачком пересобрана на сцене и в Cat.prefab!", "OK");
+    }
+
     [MenuItem("CatWalk/🏠 Добавить дома на текущую сцену")]
     public static void ManualAddHousesToScene()
     {
@@ -750,15 +788,19 @@ public static class CatWalkSceneBuilder
         }
     }
 
-    static void CreatePaw(string name, Vector3 pos, Transform parent, Material mat)
+    static VoxelCatBuilder.CatPalette GetOrCreateVoxelCatPalette(Shader shader)
     {
-        GameObject leg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        leg.name = name;
-        leg.transform.SetParent(parent, false);
-        leg.transform.localPosition = pos;
-        leg.transform.localScale = new Vector3(0.08f, 0.25f, 0.08f);
-        leg.GetComponent<MeshRenderer>().sharedMaterial = mat;
-        Object.DestroyImmediate(leg.GetComponent<Collider>());
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+
+        return VoxelCatBuilder.CreatePalette((name, color, smoothness) =>
+        {
+            Material mat = GetOrCreateMaterial(name, color, shader);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            return mat;
+        });
     }
 
     static GameObject CreateOrUpdateTapMarkerPrefab(Material mat)
@@ -974,7 +1016,7 @@ public static class CatWalkSceneBuilder
         CatWander wander = cat.AddComponent<CatWander>();
         CatDirectControl directControl = cat.AddComponent<CatDirectControl>();
 
-        // Общий визуальный контейнер котика
+        // Общий визуальный контейнер котика (воксельная модель с синим рюкзачком)
         GameObject visuals = new GameObject("Visuals");
         visuals.transform.SetParent(cat.transform, false);
         visuals.transform.localPosition = Vector3.zero;
@@ -982,85 +1024,7 @@ public static class CatWalkSceneBuilder
         wander.body = visuals.transform;
         directControl.body = visuals.transform;
 
-        // Body
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        body.name = "Body";
-        body.transform.SetParent(visuals.transform, false);
-        body.transform.localPosition = new Vector3(0, 0.45f, 0);
-        body.transform.localRotation = Quaternion.Euler(90f, 0, 0);
-        body.transform.localScale = new Vector3(0.35f, 0.5f, 0.6f);
-        body.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(body.GetComponent<Collider>());
-
-        // Head
-        GameObject head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        head.name = "Head";
-        head.transform.SetParent(visuals.transform, false);
-        head.transform.localPosition = new Vector3(0, 0.8f, 0.55f);
-        head.transform.localScale = Vector3.one * 0.5f;
-        head.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(head.GetComponent<Collider>());
-
-        // Ears
-        GameObject earL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        earL.name = "EarL";
-        earL.transform.SetParent(visuals.transform, false);
-        earL.transform.localPosition = new Vector3(-0.15f, 1.1f, 0.5f);
-        earL.transform.localRotation = Quaternion.Euler(15f, 0, -20f);
-        earL.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
-        earL.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(earL.GetComponent<Collider>());
-
-        GameObject earR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        earR.name = "EarR";
-        earR.transform.SetParent(visuals.transform, false);
-        earR.transform.localPosition = new Vector3(0.15f, 1.1f, 0.5f);
-        earR.transform.localRotation = Quaternion.Euler(15f, 0, 20f);
-        earR.transform.localScale = new Vector3(0.1f, 0.15f, 0.05f);
-        earR.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(earR.GetComponent<Collider>());
-
-        // Nose
-        GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        nose.name = "Nose";
-        nose.transform.SetParent(visuals.transform, false);
-        nose.transform.localPosition = new Vector3(0, 0.77f, 0.82f);
-        nose.transform.localScale = new Vector3(0.08f, 0.06f, 0.08f);
-        nose.GetComponent<MeshRenderer>().sharedMaterial = catPinkMat;
-        Object.DestroyImmediate(nose.GetComponent<Collider>());
-
-        // Eyes
-        GameObject eyeL = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        eyeL.name = "EyeL";
-        eyeL.transform.SetParent(visuals.transform, false);
-        eyeL.transform.localPosition = new Vector3(-0.12f, 0.9f, 0.75f);
-        eyeL.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
-        eyeL.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
-        Object.DestroyImmediate(eyeL.GetComponent<Collider>());
-
-        GameObject eyeR = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        eyeR.name = "EyeR";
-        eyeR.transform.SetParent(visuals.transform, false);
-        eyeR.transform.localPosition = new Vector3(0.12f, 0.9f, 0.75f);
-        eyeR.transform.localScale = new Vector3(0.08f, 0.08f, 0.04f);
-        eyeR.GetComponent<MeshRenderer>().sharedMaterial = catBlackMat;
-        Object.DestroyImmediate(eyeR.GetComponent<Collider>());
-
-        // Tail
-        GameObject tail = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        tail.name = "Tail";
-        tail.transform.SetParent(visuals.transform, false);
-        tail.transform.localPosition = new Vector3(0, 0.55f, -0.6f);
-        tail.transform.localRotation = Quaternion.Euler(30f, 0, 0);
-        tail.transform.localScale = new Vector3(0.08f, 0.45f, 0.08f);
-        tail.GetComponent<MeshRenderer>().sharedMaterial = catOrangeMat;
-        Object.DestroyImmediate(tail.GetComponent<Collider>());
-
-        // Legs (Paws)
-        CreatePaw("LegFL", new Vector3(-0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegFR", new Vector3(0.15f, 0.22f, 0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegBL", new Vector3(-0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
-        CreatePaw("LegBR", new Vector3(0.15f, 0.22f, -0.3f), visuals.transform, catWhiteMat);
+        VoxelCatBuilder.BuildVisuals(visuals.transform, GetOrCreateVoxelCatPalette(null));
 
         return cat;
     }

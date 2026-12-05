@@ -83,10 +83,6 @@ public static class EmptyLevelAutoSetup
         if (shader == null) shader = Shader.Find("Standard");
 
         Material groundMat = CreateMat(shader, LevelGroundColors[colorIdx], 0f, 0.25f);
-        Material catOrangeMat = CreateMat(shader, new Color(0.95f, 0.55f, 0.2f), 0f, 0.35f);
-        Material catWhiteMat = CreateMat(shader, new Color(0.95f, 0.95f, 0.95f), 0f, 0.35f);
-        Material catPinkMat = CreateMat(shader, new Color(0.96f, 0.65f, 0.7f), 0f, 0.4f);
-        Material catBlackMat = CreateMat(shader, new Color(0.1f, 0.1f, 0.1f), 0f, 0.5f);
         Material coinMat = CreateMat(shader, new Color(1f, 0.85f, 0.15f), 0.9f, 0.85f);
         Material markerMat = CreateMat(shader, new Color(1f, 0.25f, 0.25f, 0.75f), 0f, 0.3f);
 
@@ -108,7 +104,7 @@ public static class EmptyLevelAutoSetup
         dirLight.intensity = 1.25f;
 
         // 3. Котик
-        GameObject cat = BuildRuntimeCat(catOrangeMat, catWhiteMat, catPinkMat, catBlackMat);
+        GameObject cat = BuildRuntimeCat();
         CatWander wander = cat.GetComponent<CatWander>();
         CatDirectControl directControl = cat.GetComponent<CatDirectControl>();
 
@@ -221,7 +217,7 @@ public static class EmptyLevelAutoSetup
         Debug.Log($"CatWalk: Пустой уровень Level {level} запущен в тестовом режиме. Нужно собрать {coinsRequired} монет для портала → {nextScene}.");
     }
 
-    private static GameObject BuildRuntimeCat(Material orange, Material white, Material pink, Material black)
+    private static GameObject BuildRuntimeCat()
     {
         GameObject cat = new GameObject("Cat");
         cat.transform.position = new Vector3(0f, 0.1f, 0f);
@@ -236,18 +232,7 @@ public static class EmptyLevelAutoSetup
         visuals.transform.SetParent(cat.transform, false);
         visuals.transform.localPosition = Vector3.zero;
 
-        CreatePart("Body", PrimitiveType.Capsule, visuals.transform, new Vector3(0, 0.45f, 0), Quaternion.Euler(90f, 0, 0), new Vector3(0.35f, 0.5f, 0.6f), orange);
-        CreatePart("Head", PrimitiveType.Sphere, visuals.transform, new Vector3(0, 0.8f, 0.55f), Quaternion.identity, Vector3.one * 0.5f, orange);
-        CreatePart("EarL", PrimitiveType.Cylinder, visuals.transform, new Vector3(-0.15f, 1.1f, 0.5f), Quaternion.Euler(15f, 0, -20f), new Vector3(0.1f, 0.15f, 0.05f), orange);
-        CreatePart("EarR", PrimitiveType.Cylinder, visuals.transform, new Vector3(0.15f, 1.1f, 0.5f), Quaternion.Euler(15f, 0, 20f), new Vector3(0.1f, 0.15f, 0.05f), orange);
-        CreatePart("Nose", PrimitiveType.Sphere, visuals.transform, new Vector3(0, 0.77f, 0.82f), Quaternion.identity, new Vector3(0.08f, 0.06f, 0.08f), pink);
-        CreatePart("EyeL", PrimitiveType.Sphere, visuals.transform, new Vector3(-0.12f, 0.9f, 0.75f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.04f), black);
-        CreatePart("EyeR", PrimitiveType.Sphere, visuals.transform, new Vector3(0.12f, 0.9f, 0.75f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.04f), black);
-        CreatePart("Tail", PrimitiveType.Capsule, visuals.transform, new Vector3(0, 0.55f, -0.6f), Quaternion.Euler(30f, 0, 0), new Vector3(0.08f, 0.45f, 0.08f), orange);
-        CreatePart("LegFL", PrimitiveType.Cylinder, visuals.transform, new Vector3(-0.15f, 0.22f, 0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePart("LegFR", PrimitiveType.Cylinder, visuals.transform, new Vector3(0.15f, 0.22f, 0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePart("LegBL", PrimitiveType.Cylinder, visuals.transform, new Vector3(-0.15f, 0.22f, -0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
-        CreatePart("LegBR", PrimitiveType.Cylinder, visuals.transform, new Vector3(0.15f, 0.22f, -0.3f), Quaternion.identity, new Vector3(0.08f, 0.25f, 0.08f), white);
+        VoxelCatBuilder.BuildVisuals(visuals.transform);
 
         CatWander wander = cat.AddComponent<CatWander>();
         wander.body = visuals.transform;
