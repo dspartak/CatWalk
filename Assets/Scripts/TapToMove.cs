@@ -75,6 +75,9 @@ public class TapToMove : MonoBehaviour
         Ray ray = cam.ScreenPointToRay(screenPos);
         if (Physics.Raycast(ray, out RaycastHit hit, 200f, groundMask))
         {
+            if (hit.collider.gameObject.name.StartsWith("House_"))
+                return;
+
             if (cat != null) cat.SetManualTarget(hit.point);
             if (tapMarkerPrefab != null)
             {

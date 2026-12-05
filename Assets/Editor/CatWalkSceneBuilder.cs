@@ -135,6 +135,18 @@ public static class CatWalkSceneBuilder
             "OK");
     }
 
+    [MenuItem("CatWalk/🏠 Добавить дома на текущую сцену")]
+    public static void ManualAddHousesToScene()
+    {
+        EnsureDirectories();
+        int level = GameState.GetLevelFromSceneName(SceneManager.GetActiveScene().name);
+        Material[] houseMats = GetOrCreateHouseMaterials(null);
+        LevelHousesBuilder.BuildHouses(level, houseMats, clearExisting: true, snapToPhysicsGround: true);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        EditorUtility.DisplayDialog("CatWalk", $"Дома (большие кубики) добавлены на уровень {level}!", "OK");
+    }
+
     [MenuItem("CatWalk/🏗️ Заполнить все 10 уровней шаблонами с порталами")]
     public static void ManualBuildAll10LevelsWithPortals()
     {
@@ -227,6 +239,7 @@ public static class CatWalkSceneBuilder
         DestroyIfExists("Portal");
         DestroyIfExists("Managers");
         DestroyIfExists("CoinSpawner");
+        DestroyIfExists("Houses");
         DestroyIfExists("ScoreManager");
         DestroyIfExists("UI_Canvas");
 
@@ -331,6 +344,9 @@ public static class CatWalkSceneBuilder
             portalPos.y = portalHit.point.y;
         }
         GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, portalPos, GameState.GetNextSceneName(1), GameState.GetCoinsRequiredForLevel(1), 1);
+
+        // 8.6 Геометрия домов (большие кубики в произвольном порядке)
+        LevelHousesBuilder.BuildHouses(1, GetOrCreateHouseMaterials(shader), clearExisting: true, snapToPhysicsGround: true);
 
         // 9. UI Canvas with Score
         GameObject canvasObj = new GameObject("UI_Canvas");
@@ -789,6 +805,32 @@ public static class CatWalkSceneBuilder
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(coinRoot, path);
         Object.DestroyImmediate(coinRoot);
         return prefab;
+    }
+
+    static Material[] GetOrCreateHouseMaterials(Shader shader)
+    {
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+
+        Color[] colors = new Color[]
+        {
+            new Color(0.84f, 0.76f, 0.64f),
+            new Color(0.72f, 0.44f, 0.36f),
+            new Color(0.50f, 0.56f, 0.64f),
+            new Color(0.90f, 0.86f, 0.74f),
+            new Color(0.46f, 0.60f, 0.58f)
+        };
+
+        Material[] mats = new Material[colors.Length];
+        for (int i = 0; i < colors.Length; i++)
+        {
+            Material m = GetOrCreateMaterial($"House_{i + 1}_Mat", colors[i], shader);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.05f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.25f);
+            mats[i] = m;
+        }
+        return mats;
     }
 
     static Material GetOrCreateMaterial(string name, Color color, Shader shader)
@@ -1303,6 +1345,10 @@ public static class CatWalkSceneBuilder
         string nextScene = GameState.GetNextSceneName(levelNumber);
         GameObject portalObj = CreatePortalObject(portalRedMat, portalGreenMat, portalFrameMat, new Vector3(0f, 0f, 15f), nextScene, coinsRequired, levelNumber);
         SceneManager.MoveGameObjectToScene(portalObj, levelScene);
+
+        // 7.6 Геометрия домов (большие кубики в произвольном порядке)
+        GameObject housesObj = LevelHousesBuilder.BuildHouses(levelNumber, GetOrCreateHouseMaterials(null), clearExisting: false, snapToPhysicsGround: false);
+        SceneManager.MoveGameObjectToScene(housesObj, levelScene);
 
         // 8. UI Canvas
         GameObject canvasObj = new GameObject("UI_Canvas");

@@ -149,6 +149,9 @@ public static class EmptyLevelAutoSetup
         // 7. Портал на следующий уровень (+10 монет за каждый уровень)
         PortalAutoSetup.CreateRuntimePortal(new Vector3(0f, 0f, 15f), nextScene, coinsRequired, level);
 
+        // 7.5 Дома (большие кубики в произвольном порядке)
+        LevelHousesBuilder.BuildHouses(level);
+
         // 8. UI Canvas + EventSystem
         GameObject canvasObj = new GameObject("UI_Canvas");
         Canvas canvas = canvasObj.AddComponent<Canvas>();

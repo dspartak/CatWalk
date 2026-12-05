@@ -54,6 +54,9 @@ public class CoinSpawner : MonoBehaviour
             if (!Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, 120f))
                 continue;
 
+            if (hit.collider.gameObject.name.StartsWith("House_"))
+                continue;
+
             if (cat != null && Vector3.Distance(hit.point, cat.position) < minDistanceFromCat)
                 continue;
 
