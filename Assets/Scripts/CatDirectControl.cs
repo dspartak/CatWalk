@@ -45,7 +45,8 @@ public class CatDirectControl : MonoBehaviour
 
     void Update()
     {
-        if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
+        if (BusTransitionController.IsTransitioning ||
+            (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen))
         {
             if (IsActive) ReleaseControl();
             return;

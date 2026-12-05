@@ -61,7 +61,10 @@ public class LevelPortal : MonoBehaviour
         // Перепроверяем состояние
         RefreshState();
 
-        // Не переходить, пока открыто главное меню
+        // Не переходить, пока открыто главное меню или уже идёт поездка на автобусе
+        if (BusTransitionController.IsTransitioning)
+            return;
+
         if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
             return;
 
@@ -119,13 +122,13 @@ public class LevelPortal : MonoBehaviour
 
         if (unlocked)
         {
-            hintLabel.text = $"ПОРТАЛ ОТКРЫТ!\n→ {destinationLabel}";
+            hintLabel.text = $"ОСТАНОВКА ОТКРЫТА!\nАвтобус → {destinationLabel}";
             hintLabel.color = new Color(0.35f, 1f, 0.45f);
         }
         else
         {
             int collected = Mathf.Min(GameState.LevelCoins, coinsRequired);
-            hintLabel.text = $"ПОРТАЛ → {destinationLabel}\nНужно монет: {collected} / {coinsRequired}";
+            hintLabel.text = $"АВТОБУС → {destinationLabel}\nНужно монет: {collected} / {coinsRequired}";
             hintLabel.color = new Color(1f, 0.85f, 0.4f);
         }
     }
@@ -142,7 +145,7 @@ public class LevelPortal : MonoBehaviour
 
     void EnterPortal()
     {
-        if (transitioning) return;
+        if (transitioning || BusTransitionController.IsTransitioning) return;
 
         if (string.IsNullOrEmpty(nextSceneName) || !Application.CanStreamedLevelBeLoaded(nextSceneName))
         {
@@ -156,18 +159,15 @@ public class LevelPortal : MonoBehaviour
         if (enterSound != null)
             AudioSource.PlayClipAtPoint(enterSound, transform.position);
 
-        Debug.Log($"CatWalk: Переход через портал с уровня {currentLevel} на '{nextSceneName}' (собрано на уровне: {GameState.LevelCoins}/{coinsRequired}, всего: {GameState.Coins})!");
-
-        if (currentLevel >= GameState.TotalLevels)
+        GameObject cat = GameObject.FindGameObjectWithTag("Player");
+        if (cat == null)
         {
-            // Все 10 уровней пройдены — возврат на старт
-            GameState.ResetIfNeeded();
-        }
-        else
-        {
-            GameState.PrepareForNextLevel(nextSceneName);
+            CatDirectControl dc = Object.FindFirstObjectByType<CatDirectControl>();
+            if (dc != null) cat = dc.gameObject;
         }
 
-        SceneManager.LoadScene(nextSceneName);
+        bool isFinalLevel = currentLevel >= GameState.TotalLevels;
+        Debug.Log($"CatWalk: Вызов автобуса-кубика с уровня {currentLevel} на '{nextSceneName}' (собрано на уровне: {GameState.LevelCoins}/{coinsRequired}, всего: {GameState.Coins})!");
+        BusTransitionController.StartTransition(cat, transform.position, nextSceneName, currentLevel, isFinalLevel);
     }
 }

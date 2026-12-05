@@ -55,6 +55,9 @@ public class MainMenuController : MonoBehaviour
 
     void Update()
     {
+        if (BusTransitionController.IsTransitioning)
+            return;
+
         // Поддержка клавиши Escape (ПК) / кнопки "Назад" (Android)
         bool backPressed = false;
 #if ENABLE_INPUT_SYSTEM

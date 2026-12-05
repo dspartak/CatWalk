@@ -55,13 +55,17 @@ public static class EmptyLevelAutoSetup
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        // Если в сцене уже есть камера или игрок — это не пустая сцена, ничего не меняем
-        if (Object.FindFirstObjectByType<Camera>(FindObjectsInactive.Include) != null)
-            return;
-
-        if (GameObject.FindGameObjectWithTag("Player") != null ||
-            Object.FindFirstObjectByType<CatWander>(FindObjectsInactive.Include) != null)
-            return;
+        // Проверяем только объекты внутри самой загружаемой сцены
+        // (чтобы DontDestroyOnLoad-камера автобуса не мешала определить пустой уровень)
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.GetComponentInChildren<Camera>(true) != null ||
+                root.CompareTag("Player") ||
+                root.GetComponentInChildren<CatWander>(true) != null)
+            {
+                return;
+            }
+        }
 
         int level = GameState.GetLevelFromSceneName(scene.name);
         GameState.SyncWithScene(scene.name);

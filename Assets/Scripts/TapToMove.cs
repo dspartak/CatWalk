@@ -56,7 +56,10 @@ public class TapToMove : MonoBehaviour
 
     void HandleTap(Vector2 screenPos)
     {
-        // Не двигать котика при использовании джойстика, кликах по UI или когда открыто главное меню
+        // Не двигать котика во время поездки на автобусе, при использовании джойстика, кликах по UI или когда открыто меню
+        if (BusTransitionController.IsTransitioning)
+            return;
+
         if (VirtualJoystick.IsDragging)
             return;
 

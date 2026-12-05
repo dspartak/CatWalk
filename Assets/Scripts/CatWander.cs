@@ -39,6 +39,9 @@ public class CatWander : MonoBehaviour
 
     void Update()
     {
+        if (BusTransitionController.IsTransitioning)
+            return;
+
         if (MainMenuController.Instance != null && MainMenuController.Instance.isMenuOpen)
             return;
 
